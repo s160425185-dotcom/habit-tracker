@@ -1,33 +1,46 @@
 package com.example.habittracker.viewmodel
 
-import androidx.lifecycle.LiveData
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.ViewModel
+import com.example.habittracker.util.SessionManager
+import com.example.habittracker.util.buildDb
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
 
-class LoginViewModel : ViewModel() {
+class LoginViewModel(application: Application) : AndroidViewModel(application), CoroutineScope {
 
-    private val _errorMessage = MutableLiveData<String?>()
-    val errorMessage: LiveData<String?> = _errorMessage
+    private val job = Job()
+    override val coroutineContext: CoroutineContext
+        get() = job + Dispatchers.IO
 
-    private val _loginSuccess = MutableLiveData(false)
-    val loginSuccess: LiveData<Boolean> = _loginSuccess
+    val errorLD = MutableLiveData<String?>()
+    val successLD = MutableLiveData<Boolean>(false)
+
+    fun isLoggedIn(): Boolean = SessionManager(getApplication()).isLoggedIn()
 
     fun login(username: String, password: String) {
-        if (username == VALID_USERNAME && password == VALID_PASSWORD) {
-            _errorMessage.value = null
-            _loginSuccess.value = true
-        } else {
-            _errorMessage.value = "Invalid username or password"
+        launch {
+            val user = buildDb(getApplication()).userDao().login(username, password)
+            if (user != null) {
+                SessionManager(getApplication()).saveLogin(user.username)
+                errorLD.postValue(null)
+                successLD.postValue(true)
+            } else {
+                errorLD.postValue("Invalid username or password")
+            }
         }
     }
 
     fun onLoginHandled() {
-        _loginSuccess.value = false
+        successLD.value = false
     }
 
-    companion object {
-        // Hardcode sesuai ketentuan tugas
-        private const val VALID_USERNAME = "student"
-        private const val VALID_PASSWORD = "123"
+    override fun onCleared() {
+        super.onCleared()
+        job.cancel()
     }
 }

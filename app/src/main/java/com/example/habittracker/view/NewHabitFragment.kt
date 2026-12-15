@@ -7,7 +7,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.viewModels
+import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.findNavController
 import com.example.habittracker.databinding.FragmentNewHabitBinding
 import com.example.habittracker.model.HabitIcons
@@ -17,7 +17,7 @@ class NewHabitFragment : Fragment() {
 
     private var _binding: FragmentNewHabitBinding? = null
     private val binding get() = _binding!!
-    private val viewModel: NewHabitViewModel by viewModels()
+    private lateinit var viewModel: NewHabitViewModel
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -28,8 +28,8 @@ class NewHabitFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        viewModel = ViewModelProvider(this)[NewHabitViewModel::class.java]
 
-        // Spinner (combo box) pilihan icon
         val spinnerAdapter = ArrayAdapter(
             requireContext(),
             android.R.layout.simple_spinner_item,
@@ -39,27 +39,27 @@ class NewHabitFragment : Fragment() {
         binding.spinnerIcon.adapter = spinnerAdapter
 
         binding.btnCreate.setOnClickListener {
-            val selectedIcon = HabitIcons.all[binding.spinnerIcon.selectedItemPosition]
+            val icon = HabitIcons.all[binding.spinnerIcon.selectedItemPosition]
             viewModel.createHabit(
-                name = binding.etName.text.toString(),
-                description = binding.etDescription.text.toString(),
-                goalText = binding.etGoal.text.toString(),
-                unit = binding.etUnit.text.toString(),
-                iconKey = selectedIcon.key
+                binding.etName.text.toString(),
+                binding.etDescription.text.toString(),
+                binding.etGoal.text.toString(),
+                binding.etUnit.text.toString(),
+                icon.key
             )
         }
 
-        viewModel.formErrors.observe(viewLifecycleOwner) { errors ->
+        viewModel.errorsLD.observe(viewLifecycleOwner) { errors ->
             binding.tilName.error = errors.name
             binding.tilDescription.error = errors.description
             binding.tilGoal.error = errors.goal
             binding.tilUnit.error = errors.unit
         }
 
-        viewModel.saved.observe(viewLifecycleOwner) { saved ->
+        viewModel.savedLD.observe(viewLifecycleOwner) { saved ->
             if (saved) {
                 Toast.makeText(requireContext(), "Habit created", Toast.LENGTH_SHORT).show()
-                findNavController().navigateUp()
+                findNavController().popBackStack()
             }
         }
     }

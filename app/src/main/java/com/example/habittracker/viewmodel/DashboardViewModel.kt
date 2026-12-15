@@ -2,29 +2,40 @@ package com.example.habittracker.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.example.habittracker.model.Habit
-import com.example.habittracker.model.HabitRepository
+import com.example.habittracker.util.buildDb
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
 
-class DashboardViewModel(application: Application) : AndroidViewModel(application) {
+class DashboardViewModel(application: Application) : AndroidViewModel(application), CoroutineScope {
 
-    private val repository = HabitRepository(application)
+    private val job = Job()
+    override val coroutineContext: CoroutineContext
+        get() = job + Dispatchers.IO
 
-    private val _habits = MutableLiveData<List<Habit>>()
-    val habits: LiveData<List<Habit>> = _habits
+    val habitsLD = MutableLiveData<List<Habit>>()
 
-    fun loadHabits() {
-        _habits.value = repository.getHabits()
+    fun refresh() {
+        launch {
+            val db = buildDb(getApplication())
+            habitsLD.postValue(db.habitDao().selectAllHabit())
+        }
     }
 
-    fun increaseProgress(habitId: Long) {
-        repository.changeProgress(habitId, +1)
-        loadHabits()
+    fun changeProgress(habitId: Int, delta: Int) {
+        launch {
+            val dao = buildDb(getApplication()).habitDao()
+            if (delta > 0) dao.increaseProgress(habitId) else dao.decreaseProgress(habitId)
+            habitsLD.postValue(dao.selectAllHabit())
+        }
     }
 
-    fun decreaseProgress(habitId: Long) {
-        repository.changeProgress(habitId, -1)
-        loadHabits()
+    override fun onCleared() {
+        super.onCleared()
+        job.cancel()
     }
 }

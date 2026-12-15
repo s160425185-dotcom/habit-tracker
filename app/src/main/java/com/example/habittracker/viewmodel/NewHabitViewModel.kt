@@ -2,10 +2,14 @@ package com.example.habittracker.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.example.habittracker.model.Habit
-import com.example.habittracker.model.HabitRepository
+import com.example.habittracker.util.buildDb
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
 
 data class FormErrors(
     val name: String? = null,
@@ -17,23 +21,16 @@ data class FormErrors(
         get() = name != null || description != null || goal != null || unit != null
 }
 
-class NewHabitViewModel(application: Application) : AndroidViewModel(application) {
+class NewHabitViewModel(application: Application) : AndroidViewModel(application), CoroutineScope {
 
-    private val repository = HabitRepository(application)
+    private val job = Job()
+    override val coroutineContext: CoroutineContext
+        get() = job + Dispatchers.IO
 
-    private val _formErrors = MutableLiveData(FormErrors())
-    val formErrors: LiveData<FormErrors> = _formErrors
+    val errorsLD = MutableLiveData(FormErrors())
+    val savedLD = MutableLiveData<Boolean>(false)
 
-    private val _saved = MutableLiveData(false)
-    val saved: LiveData<Boolean> = _saved
-
-    fun createHabit(
-        name: String,
-        description: String,
-        goalText: String,
-        unit: String,
-        iconKey: String
-    ) {
+    fun createHabit(name: String, description: String, goalText: String, unit: String, iconKey: String) {
         val goal = goalText.trim().toIntOrNull()
         val errors = FormErrors(
             name = if (name.isBlank()) "Habit name is required" else null,
@@ -45,20 +42,18 @@ class NewHabitViewModel(application: Application) : AndroidViewModel(application
             },
             unit = if (unit.isBlank()) "Unit is required" else null
         )
-        _formErrors.value = errors
+        errorsLD.value = errors
         if (errors.hasError || goal == null) return
 
-        repository.addHabit(
-            Habit(
-                id = System.currentTimeMillis(),
-                name = name.trim(),
-                description = description.trim(),
-                goal = goal,
-                unit = unit.trim(),
-                iconKey = iconKey,
-                progress = 0
-            )
-        )
-        _saved.value = true
+        launch {
+            val habit = Habit(name.trim(), description.trim(), goal, unit.trim(), iconKey, 0)
+            buildDb(getApplication()).habitDao().insertAll(habit)
+            savedLD.postValue(true)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        job.cancel()
     }
 }
